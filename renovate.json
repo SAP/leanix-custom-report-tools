@@ -4,6 +4,7 @@
   "addLabels": ["renovate"],
   "timezone": "Europe/Berlin",
   "osvVulnerabilityAlerts": true,
+  "dependencyDashboard": true,
   "dependencyDashboardOSVVulnerabilitySummary": "all",
   "minimumReleaseAge": "5 days",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
