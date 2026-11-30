@@ -1,8 +1,7 @@
 import type { CustomReportMetadata } from '@lxr/core/models/custom-report-metadata';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { ReadEntry } from 'tar';
-import { createReadStream, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -135,20 +134,15 @@ describe('the lxr core package', () => {
     const expectedMetadata = getDummyReportMetadata();
     writeReportMetadata(expectedMetadata, outDir);
     const bundlePath = await createBundle(outDir);
-    const fileStream = createReadStream(bundlePath);
 
-    const bundleFiles = await new Promise<Set<string>>((resolve, reject) => {
-      const entries: ReadEntry[] = [];
-      fileStream.on('open', () =>
-        fileStream.pipe(tarT()).on('entry', (entry) => entries.push(entry))
-      );
-      fileStream.on('error', (err) => {
-        reject(err);
-      });
-      fileStream.on('end', () => {
-        resolve(new Set(entries.map(({ path }) => path)));
-      });
+    const bundlePaths: string[] = [];
+    await tarT({
+      file: bundlePath,
+      onEntry: (entry) => {
+        bundlePaths.push(entry.path);
+      }
     });
+    const bundleFiles = new Set(bundlePaths);
 
     const requiredFiles = new Set([
       ...Object.keys(projectFiles),
@@ -270,12 +264,11 @@ describe('the lxr core package', () => {
       const tarballPath = await npmPackBundle(pkgDir);
       expect(tarballPath.endsWith('.tgz')).toBe(true);
       const entries: string[] = [];
-      await new Promise<void>((res, rej) => {
-        createReadStream(tarballPath)
-          .pipe(tarT())
-          .on('entry', (e: ReadEntry) => entries.push(e.path))
-          .on('end', () => res())
-          .on('error', rej);
+      await tarT({
+        file: tarballPath,
+        onEntry: (e) => {
+          entries.push(e.path);
+        }
       });
       expect(entries).toEqual(
         expect.arrayContaining(['package/package.json', 'package/index.js'])
@@ -311,12 +304,11 @@ describe('the lxr core package', () => {
       );
       const tarballPath = await npmPackBundle(pkgDir);
       const entries: string[] = [];
-      await new Promise<void>((res, rej) => {
-        createReadStream(tarballPath)
-          .pipe(tarT())
-          .on('entry', (e: ReadEntry) => entries.push(e.path))
-          .on('end', () => res())
-          .on('error', rej);
+      await tarT({
+        file: tarballPath,
+        onEntry: (e) => {
+          entries.push(e.path);
+        }
       });
       expect(entries).toEqual(
         expect.arrayContaining([
