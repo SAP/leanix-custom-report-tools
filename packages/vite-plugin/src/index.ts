@@ -25,6 +25,11 @@ import { checkPackageVersions } from './helpers/check-packages';
 import { resolveHostname } from './helpers/resolve-hostname';
 import { printScanTable } from './helpers/render-scan-table';
 
+// Development-only CSP: bundle third-party scripts via npm.
+// The reports service currently permits CDN scripts for compatibility.
+const REPORT_CSP =
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
 export default function leanixPlugin(): Plugin[] {
   let logger: Logger;
   let resolvedAuth: ResolvedAuth | null = null;
@@ -60,7 +65,15 @@ export default function leanixPlugin(): Plugin[] {
       requiresServerConnection = env.command === 'serve' || shouldUpload;
 
       if (requiresServerConnection) {
-        config.server = { ...(config.server ?? {}), host: true, cors: true };
+        config.server = {
+          ...(config.server ?? {}),
+          host: true,
+          cors: true,
+          headers: {
+            ...config.server?.headers,
+            'Content-Security-Policy': REPORT_CSP
+          }
+        };
       }
     },
 

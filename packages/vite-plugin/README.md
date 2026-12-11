@@ -117,6 +117,10 @@ A project-level `lxr.json` takes precedence over the user-level one.
 npm run dev
 ```
 
+## Content Security Policy
+
+The dev server sends a `Content-Security-Policy` header that only allows scripts from the report's own origin (plus inline scripts). Loading scripts from third-party hosts, e.g. `<script src="https://cdn.example.com/lib.js">`, is blocked. Install such libraries with npm and import them instead. This development policy is intentionally stricter than the reports service's current asset policy, which permits CDN scripts for compatibility.
+
 ## Troubleshooting
 
 **Common Issues:**
