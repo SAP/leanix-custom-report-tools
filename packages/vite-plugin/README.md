@@ -119,7 +119,7 @@ npm run dev
 
 ## Content Security Policy
 
-The dev server sends a `Content-Security-Policy` header that only allows scripts from the report's own origin (plus inline scripts). Loading scripts from third-party hosts, e.g. `<script src="https://cdn.example.com/lib.js">`, is blocked. Install such libraries with npm and import them instead. Reports uploaded to SAP LeanIX are not yet served with this policy, but will be in the future, so do not rely on CDN scripts.
+The dev server sends a `Content-Security-Policy` header that only allows scripts from the report's own origin (plus inline scripts). Loading scripts from third-party hosts, e.g. `<script src="https://cdn.example.com/lib.js">`, is blocked. Install such libraries with npm and import them instead. This development policy is intentionally stricter than the reports service's current asset policy, which permits CDN scripts for compatibility.
 
 ## Troubleshooting
 

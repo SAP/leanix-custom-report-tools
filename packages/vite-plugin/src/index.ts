@@ -25,8 +25,8 @@ import { checkPackageVersions } from './helpers/check-packages';
 import { resolveHostname } from './helpers/resolve-hostname';
 import { printScanTable } from './helpers/render-scan-table';
 
-// Scripts may only come from the report itself (or be inline); third-party code
-// must be installed via npm. Matches MANAGED_REPORT_CSP in the reports service; uploaded standalone reports are not restricted yet.
+// Development-only CSP: bundle third-party scripts via npm.
+// The reports service currently permits CDN scripts for compatibility.
 const REPORT_CSP =
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
