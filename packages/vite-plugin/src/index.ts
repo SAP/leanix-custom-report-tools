@@ -4,7 +4,7 @@ import type { ResolvedAuth } from '@lxr/core/auth';
 import type { AddressInfo } from 'node:net';
 import type { Logger, Plugin, ResolvedConfig } from 'vite';
 import { openAsBlob } from 'node:fs';
-import { createServer as createHttpServer } from 'node:http';
+import type { Server } from 'node:http';
 import { join } from 'node:path';
 import {
   decodeBearerToken,
@@ -18,12 +18,15 @@ import {
 } from '@lxr/core/index';
 import { authenticate } from '@lxr/core/auth';
 import { HttpError } from '@lxr/core/errors';
-import { createProxyServer } from 'httpxy';
-import { HttpsProxyAgent } from 'https-proxy-agent';
 import { ZodError } from 'zod';
 import { checkPackageVersions } from './helpers/check-packages';
 import { resolveHostname } from './helpers/resolve-hostname';
 import { printScanTable } from './helpers/render-scan-table';
+import {
+  createReportRelay,
+  LOCAL_REPORT_HOST,
+  LOCAL_REPORT_PATH
+} from './helpers/report-relay';
 
 export default function leanixPlugin(): Plugin[] {
   let logger: Logger;
@@ -31,9 +34,9 @@ export default function leanixPlugin(): Plugin[] {
   let claims: JwtClaims | null = null;
   let shouldUpload: boolean = false;
   let requiresServerConnection: boolean = false;
-  let viteDevServerUrl: string;
+  let reportDevUrl: string;
   let launchUrl: string;
-  let relayServer: ReturnType<typeof createHttpServer> | null = null;
+  let relayServer: Server | null = null;
   let metadata!: CustomReportMetadata;
   let projectRoot: string = '';
 
@@ -45,7 +48,7 @@ export default function leanixPlugin(): Plugin[] {
     async config(config, env) {
       // Use relative base so dist assets resolve correctly when index.html
       // is served from a sub-path (e.g. .../dist/index.html).
-      config.base = './';
+      config.base = env.command === 'serve' ? LOCAL_REPORT_PATH : './';
 
       // Custom reports are delivered and loaded as a single self-contained
       // bundle, so Vite's default 500 kB code-splitting warning doesn't apply
@@ -61,6 +64,12 @@ export default function leanixPlugin(): Plugin[] {
 
       if (requiresServerConnection) {
         config.server = { ...(config.server ?? {}), host: true, cors: true };
+        if (env.command === 'serve' && config.server.hmr !== false) {
+          config.server.hmr = {
+            ...(typeof config.server.hmr === 'object' ? config.server.hmr : {}),
+            clientPort: 4200
+          };
+        }
       }
     },
 
@@ -129,76 +138,13 @@ export default function leanixPlugin(): Plugin[] {
       const targetOrigin = `https://${targetHost}`;
       const workspaceName = claims?.principal.permission.workspaceName ?? '';
 
-      // Start HTTP relay server with proxy middleware
-      // The relay proxies requests from localhost to the LeanIX backend, enabling local development
-      // of custom reports within the pathfinder-web shell.
-      // The launch URL includes the workspace name in the path (e.g., localhost/{workspaceName}/reporting/dev)
-      // so that the remote nginx correctly sets <base href="/{workspaceName}/">.
-      // For requests without workspace prefix (e.g., /reporting/...), we prepend the workspace name.
-      const proxyAgent = resolvedAuth?.proxyURL
-        ? new HttpsProxyAgent(resolvedAuth.proxyURL)
-        : undefined;
-
-      const proxyRelay = createProxyServer({
-        target: targetOrigin,
-        changeOrigin: true,
-        secure: true,
-        ...(proxyAgent ? { agent: proxyAgent } : {})
-      });
-
-      proxyRelay.on('proxyReq', (proxyReq, req) => {
-        // Rewrite Origin header: localhost -> LeanIX host
-        proxyReq.setHeader('Origin', targetOrigin);
-
-        // Rewrite Referer header: replace localhost prefix with LeanIX host
-        const referer = req.headers.referer;
-        if (referer) {
-          const refererUrl = new URL(referer);
-          const newReferer = `${targetOrigin}${refererUrl.pathname}${refererUrl.search}`;
-          proxyReq.setHeader('Referer', newReferer);
-        }
-
-        // Pathfinder-web on localhost unfortunately sometimes generates URLs without the workspace prefix
-        // So we prepend the workspace name to paths that need it
-        // Root-level paths like /frontends/, /services/, /favicon, etc. should pass through unchanged
-        const originalPath = proxyReq.path;
-        const rootPaths = [
-          '/frontends/',
-          '/services/',
-          '/favicon.ico',
-          '/lx-frontend-meta.json',
-          '/Shibboleth.sso/'
-        ];
-        const isRootPath = rootPaths.some((p) => originalPath.startsWith(p));
-        const hasWorkspacePrefix = originalPath.startsWith(
-          `/${workspaceName}/`
-        );
-        if (!isRootPath && !hasWorkspacePrefix && req.method === 'GET') {
-          proxyReq.path = `/${workspaceName}${originalPath}`;
-        }
-      });
-
-      proxyRelay.on('proxyRes', (proxyRes, req) => {
-        // Rewrite CORS headers to allow localhost origin
-        const requestOrigin = req.headers.origin;
-        if (requestOrigin) {
-          proxyRes.headers['access-control-allow-origin'] = requestOrigin;
-          proxyRes.headers['access-control-allow-credentials'] = 'true';
-        }
-      });
-
-      relayServer = createHttpServer(async (req, res) => {
-        try {
-          await proxyRelay.web(req, res);
-        } catch (err) {
-          // Transport-level errors (ECONNREFUSED, ECONNRESET, ENOTFOUND) reject here.
-          // Handle them so a failed upstream request does not crash the relay server.
-          logger?.error(`💥 Proxy relay error: ${err}`);
-          if (!res.headersSent) {
-            res.statusCode = 502;
-            res.end('Proxy relay error');
-          }
-        }
+      // Keep local report assets on a separate origin from authenticated shell traffic.
+      relayServer = createReportRelay({
+        targetOrigin,
+        workspaceName,
+        proxyURL: resolvedAuth?.proxyURL,
+        reportServer: httpServer,
+        logger
       });
 
       // Port 4200 is explicitly listed in backend services' corsAllowlist, which is required so that
@@ -206,14 +152,13 @@ export default function leanixPlugin(): Plugin[] {
       relayServer.listen(4200, () => {
         httpServer.once('listening', () => {
           const { name: hostname } = resolveHostname(config.server.host);
-          const port = (httpServer.address() as AddressInfo).port;
-          viteDevServerUrl = `http://${hostname}:${port}`;
+          reportDevUrl = `http://${LOCAL_REPORT_HOST}:${(relayServer!.address() as AddressInfo).port}${LOCAL_REPORT_PATH}`;
 
           const relayPort = (relayServer!.address() as AddressInfo).port;
           const relayUrl = `http://${hostname}:${relayPort}`;
 
           launchUrl = getLaunchUrl(
-            viteDevServerUrl,
+            reportDevUrl,
             resolvedAuth!.bearerToken,
             relayUrl,
             metadata?.title
