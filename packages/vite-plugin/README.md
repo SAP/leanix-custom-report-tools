@@ -117,6 +117,8 @@ A project-level `lxr.json` takes precedence over the user-level one.
 npm run dev
 ```
 
+The launch URL opens the LeanIX shell through the local relay on port 4200. Report assets and hot reload use `http://sandbox.localhost:4200/local-report/`, a separate browser origin, matching hosted reports in production. The report Vite server keeps its configured port (for example Landscape's port 8080); the relay forwards report assets and HMR WebSockets to it. Backend requests remain on the shell origin and are not exposed through the report sandbox origin. This requires the matching pf-web sandbox-origin support from CMP-688.
+
 ## Troubleshooting
 
 **Common Issues:**
