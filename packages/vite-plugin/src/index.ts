@@ -25,10 +25,21 @@ import { checkPackageVersions } from './helpers/check-packages';
 import { resolveHostname } from './helpers/resolve-hostname';
 import { printScanTable } from './helpers/render-scan-table';
 
-// Development-only CSP: bundle third-party scripts via npm.
-// The reports service currently permits CDN scripts for compatibility.
-const REPORT_CSP =
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'";
+// Mirror leanix/reports#643's resource CSP, but allow HTTP(S) API requests
+// and Vite's inline refresh script. External script tags remain blocked.
+// The local HMR connection is allowed once the actual server port is known.
+const REPORT_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' https://cdn.jsdelivr.net/npm/@sap-theming/",
+  "connect-src 'self' http: https:",
+  "worker-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  'sandbox allow-scripts allow-same-origin allow-downloads'
+].join('; ');
 
 export default function leanixPlugin(): Plugin[] {
   let logger: Logger;
@@ -220,7 +231,26 @@ export default function leanixPlugin(): Plugin[] {
         httpServer.once('listening', () => {
           const { name: hostname } = resolveHostname(config.server.host);
           const port = (httpServer.address() as AddressInfo).port;
-          viteDevServerUrl = `http://${hostname}:${port}`;
+          viteDevServerUrl = `${config.server.https ? 'https' : 'http'}://${hostname}:${port}`;
+
+          const ws =
+            config.server.ws ??
+            (typeof config.server.hmr === 'object'
+              ? config.server.hmr
+              : undefined);
+          if (ws !== false) {
+            const websocketUrl = new URL(viteDevServerUrl);
+            websocketUrl.protocol = `${ws?.protocol ?? (config.server.https ? 'wss' : 'ws')}:`;
+            websocketUrl.hostname = ws?.host ?? websocketUrl.hostname;
+            websocketUrl.port = String(ws?.clientPort ?? ws?.port ?? port);
+            config.server.headers = {
+              ...config.server.headers,
+              'Content-Security-Policy': REPORT_CSP.replace(
+                "connect-src 'self' http: https:",
+                `connect-src 'self' http: https: ${websocketUrl.origin}`
+              )
+            };
+          }
 
           const relayPort = (relayServer!.address() as AddressInfo).port;
           const relayUrl = `http://${hostname}:${relayPort}`;

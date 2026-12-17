@@ -119,7 +119,11 @@ npm run dev
 
 ## Content Security Policy
 
-The dev server sends a `Content-Security-Policy` header that only allows scripts from the report's own origin (plus inline scripts). Loading scripts from third-party hosts, e.g. `<script src="https://cdn.example.com/lib.js">`, is blocked. Install such libraries with npm and import them instead. This development policy is intentionally stricter than the reports service's current asset policy, which permits CDN scripts for compatibility.
+The dev server follows the managed-report resource restrictions from [leanix/reports#643](https://github.com/leanix/reports/pull/643): resources are denied by default, with allowances for same-origin scripts and styles, inline styles, same-origin/data/blob images, and fonts from the report origin or `https://cdn.jsdelivr.net/npm/@sap-theming/`. Workers, child frames, objects, forms, base overrides and popups are blocked; scripts, same-origin access and downloads are allowed by the sandbox.
+
+The policy is intentionally softer for development: external HTTP(S) `fetch`/XHR is allowed, as are inline scripts for Vite/React refresh and the specific HMR WebSocket origin (including custom `server.ws` or legacy `server.hmr` settings). CSP cannot restrict requests to GET, so other HTTP methods are also permitted.
+
+External `<script src="https://cdn.example.com/lib.js">` tags remain blocked: allowing API connections does not allow third-party scripts. Install third-party libraries with npm and import them instead.
 
 ## Troubleshooting
 
