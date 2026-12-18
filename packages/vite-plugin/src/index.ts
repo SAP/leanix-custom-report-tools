@@ -235,7 +235,10 @@ export default function leanixPlugin(): Plugin[] {
         httpServer.once('listening', () => {
           const { name: hostname } = resolveHostname(config.server.host);
           const port = (httpServer.address() as AddressInfo).port;
-          viteDevServerUrl = `${config.server.https ? 'https' : 'http'}://${hostname}:${port}`;
+          // Use a dedicated localhost subdomain for the report iframe so it stays isolated from the localhost relay shell.
+          const reportHostname =
+            hostname === 'localhost' ? 'sandbox.localhost' : hostname;
+          viteDevServerUrl = `${config.server.https ? 'https' : 'http'}://${reportHostname}:${port}`;
 
           const relayPort = (relayServer!.address() as AddressInfo).port;
           const relayUrl = `http://${hostname}:${relayPort}`;

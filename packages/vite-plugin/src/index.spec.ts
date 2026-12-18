@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import type { ConfigEnv, Plugin, UserConfig, ViteDevServer } from 'vite';
+import { getLaunchUrl } from '@lxr/core/index';
 import leanixPlugin from './index';
 
 const { relayServer } = vi.hoisted(() => ({
@@ -113,7 +114,13 @@ describe('development report CSP', () => {
       });
       await server.listen();
       const { port } = server.httpServer!.address() as AddressInfo;
-      const response = await fetch(`http://localhost:${port}/`);
+      expect(getLaunchUrl).toHaveBeenCalledWith(
+        `http://sandbox.localhost:${port}`,
+        'test-token',
+        'http://localhost:4200',
+        'Test'
+      );
+      const response = await fetch(`http://sandbox.localhost:${port}/`);
       expect(response.status).toBe(200);
       expect(response.headers.get('X-Custom-Header')).toBe('preserved');
       expect(response.headers.get('Content-Security-Policy')).toBe(BASE_CSP);
