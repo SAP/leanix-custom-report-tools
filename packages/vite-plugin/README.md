@@ -119,11 +119,11 @@ npm run dev
 
 ## Content Security Policy
 
-The dev server follows the managed-report resource restrictions from [leanix/reports#643](https://github.com/leanix/reports/pull/643): resources are denied by default, with allowances for same-origin scripts and styles, inline styles, same-origin/data/blob images, and fonts from the report origin or `https://cdn.jsdelivr.net/npm/@sap-theming/`. Workers, child frames, objects, forms, base overrides and popups are blocked; scripts, same-origin access and downloads are allowed by the sandbox.
+The dev server sends a strict `Content-Security-Policy` header ahead of planned server-side hardening for uploaded standalone reports.
 
-The policy is intentionally softer for development: external HTTP(S) `fetch`/XHR is allowed, as are inline scripts for Vite/React refresh and the specific HMR WebSocket origin (including custom `server.ws` or legacy `server.hmr` settings). CSP cannot restrict requests to GET, so other HTTP methods are also permitted.
-
-External `<script src="https://cdn.example.com/lib.js">` tags remain blocked: allowing API connections does not allow third-party scripts. Install third-party libraries with npm and import them instead.
+- **Allowed:** same-origin scripts and styles, inline styles, same-origin/`data:`/`blob:` images, fonts from the report origin or `https://cdn.jsdelivr.net/npm/@sap-theming/`, file downloads, and HTTP(S)/WebSocket connections (including Vite HMR).
+- **Blocked:** external `<script src="https://...">` tags, `eval()`, external images/styles/fonts, workers, child frames, objects, form submissions, `<base>` overrides, and popups. Install third-party libraries with npm and import them instead.
+- **Dev-only relaxation:** inline scripts (`script-src 'unsafe-inline'`) are allowed locally so `@vitejs/plugin-react`'s Fast Refresh preamble works without coupling to React plugin internals. Avoid inline `<script>` tags and inline HTML event handlers (such as `onclick="..."`), as future server hardening will block them.
 
 ## Troubleshooting
 
