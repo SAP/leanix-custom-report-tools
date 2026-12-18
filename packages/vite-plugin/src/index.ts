@@ -25,6 +25,26 @@ import { checkPackageVersions } from './helpers/check-packages';
 import { resolveHostname } from './helpers/resolve-hostname';
 import { printScanTable } from './helpers/render-scan-table';
 
+// Harden local standalone report development ahead of tightening uploaded
+// standalone reports on the server (blocking CDN scripts, eval, external
+// assets, workers, frames, objects, forms, base overrides, and popups).
+// Standalone reports remain allowed to make external network connections
+// (HTTP(S) and WebSockets), and dev keeps script-src 'unsafe-inline' so
+// @vitejs/plugin-react's Fast Refresh preamble runs without coupling to
+// React plugin internals.
+const REPORT_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' https://cdn.jsdelivr.net/npm/@sap-theming/",
+  "connect-src 'self' http: https: ws: wss:",
+  "worker-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  'sandbox allow-scripts allow-same-origin allow-downloads'
+].join('; ');
+
 export default function leanixPlugin(): Plugin[] {
   let logger: Logger;
   let resolvedAuth: ResolvedAuth | null = null;
@@ -60,7 +80,15 @@ export default function leanixPlugin(): Plugin[] {
       requiresServerConnection = env.command === 'serve' || shouldUpload;
 
       if (requiresServerConnection) {
-        config.server = { ...(config.server ?? {}), host: true, cors: true };
+        config.server = {
+          ...(config.server ?? {}),
+          host: true,
+          cors: true,
+          headers: {
+            ...config.server?.headers,
+            'Content-Security-Policy': REPORT_CSP
+          }
+        };
       }
     },
 
@@ -207,7 +235,7 @@ export default function leanixPlugin(): Plugin[] {
         httpServer.once('listening', () => {
           const { name: hostname } = resolveHostname(config.server.host);
           const port = (httpServer.address() as AddressInfo).port;
-          viteDevServerUrl = `http://${hostname}:${port}`;
+          viteDevServerUrl = `${config.server.https ? 'https' : 'http'}://${hostname}:${port}`;
 
           const relayPort = (relayServer!.address() as AddressInfo).port;
           const relayUrl = `http://${hostname}:${relayPort}`;

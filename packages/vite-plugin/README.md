@@ -117,6 +117,14 @@ A project-level `lxr.json` takes precedence over the user-level one.
 npm run dev
 ```
 
+## Content Security Policy
+
+The dev server sends a strict `Content-Security-Policy` header ahead of planned server-side hardening for uploaded standalone reports.
+
+- **Allowed:** same-origin scripts and styles, inline styles, same-origin/`data:`/`blob:` images, fonts from the report origin or `https://cdn.jsdelivr.net/npm/@sap-theming/`, file downloads, and HTTP(S)/WebSocket connections (including Vite HMR).
+- **Blocked:** external `<script src="https://...">` tags, `eval()`, external images/styles/fonts, workers, child frames, objects, form submissions, `<base>` overrides, and popups. Install third-party libraries with npm and import them instead.
+- **Dev-only relaxation:** inline scripts (`script-src 'unsafe-inline'`) are allowed locally so `@vitejs/plugin-react`'s Fast Refresh preamble works without coupling to React plugin internals. Avoid inline `<script>` tags and inline HTML event handlers (such as `onclick="..."`), as future server hardening will block them.
+
 ## Troubleshooting
 
 **Common Issues:**
