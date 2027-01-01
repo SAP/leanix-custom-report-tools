@@ -13,7 +13,7 @@
     "oauth4webapi": "3.8.9",
     "open": "11.0.4",
     "openapi-fetch": "0.17.0",
-    "tar": "8.2.1",
+    "tar": "8.2.2",
     "undici": "8.14.1"
   },
   "devDependencies": {
